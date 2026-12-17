@@ -6,11 +6,13 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Download,
+  FileDown,
   Plus,
   Search,
   Trash2,
   Upload,
 } from "lucide-react";
+import { exportShipmentsPdf } from "@/lib/pdfExport";
 import {
   computeSummary,
   generateAutomatedAlerts,
@@ -326,6 +328,18 @@ export function LogisticsDashboard() {
             >
               <Download className="h-3.5 w-3.5" />
               Export CSV
+            </button>
+            <button
+              type="button"
+              disabled={shipments.length === 0}
+              onClick={() => {
+                exportShipmentsPdf(shipments);
+                setToast("Exported shipments to PDF.");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Export PDF
             </button>
             <button
               type="button"

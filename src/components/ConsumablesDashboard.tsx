@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
+  FileDown,
   FileText,
   Image as ImageIcon,
   Plus,
@@ -25,6 +26,7 @@ import {
   getReorderPoint,
   groupReorderBySupplier,
 } from "@/lib/consumableMetrics";
+import { exportConsumablesPdf } from "@/lib/pdfExport";
 import {
   ConsumableItem,
   ConsumableStatus,
@@ -270,6 +272,18 @@ export function ConsumablesDashboard() {
             >
               <Download className="h-3.5 w-3.5" />
               Export CSV
+            </button>
+            <button
+              type="button"
+              disabled={items.length === 0}
+              onClick={() => {
+                exportConsumablesPdf(items);
+                setToast("Exported consumables to PDF.");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Export PDF
             </button>
             <button
               type="button"
