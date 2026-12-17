@@ -1,0 +1,9 @@
+ID,Reference,Direction,Partner,Items,Category,Carrier,PlannedArrival,ActualOrETA,DisplayDate,Status,PlannedCost,ActualCost,UrgentPurchase,DelayReason
+"SHP-2026-101","PO-88412","Inbound","Apex Packaging Co.","Corrugated Boxes & Thermal Labels","Consumables","FedEx Freight","2026-12-16","2026-12-19","","Delayed",620,980,"Yes","Urgent air-freight upgrade due to unplanned stockout"
+"SHP-2026-102","PO-88419","Inbound","Nordic Home Goods","Winter Ceramic Collection (480 units)","Merchandise","Maersk Line","2026-12-17","2026-12-21","2026-12-20","Customs Hold",2400,2890,"No","Missing commercial invoice HS code"
+"SHP-2026-103","SO-33104","Outbound","Downtown Flagship Store","Holiday Endcap Display Fixtures","Display Fixtures","Local Dedicated Fleet","2026-12-18","2026-12-18","2026-12-19","In Transit",340,340,"No",""
+"SHP-2026-104","PO-88425","Inbound","Pacific Apparel Ltd.","Q1 Activewear Launch Assortment","Merchandise","DHL Global","2026-12-15","2026-12-15","2026-12-18","Delivered",3100,3050,"No",""
+"SHP-2026-105","SO-33112","Outbound","Westside Mall Boutique","Winter Ceramic & Gift Sets","Merchandise","UPS Ground","2026-12-17","2026-12-20","2026-12-19","Delayed",480,615,"No","Weather disruption at regional hub"
+"SHP-2026-106","PO-88431","Inbound","EcoTape & Supply","Kraft Void Fill & Packing Tape","Consumables","XPO Logistics","2026-12-19","2026-12-19","","Scheduled",410,410,"No",""
+"SHP-2026-107","SO-33118","Outbound","Airport Pop-Up Kiosk","Travel Accessories & POS Stand","Merchandise","FedEx Express","2026-12-16","2026-12-16","2026-12-17","Delivered",290,310,"Yes",""
+"SHP-2026-108","PO-88438","Inbound","Lumina Lighting Co.","LED Shelf Strips & Power Adapters","Display Fixtures","DHL Express","2026-12-18","2026-12-22","2026-12-21","Delayed",850,1120,"No","Supplier missed factory pickup window"
