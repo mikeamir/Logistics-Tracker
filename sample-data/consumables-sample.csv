@@ -1,6 +1,6 @@
 SKU,Name,Supplier,CurrentStock,DailyBurnRate,LeadTimeDays,SafetyBufferDays,UnitCostSAR,UrgentFreightPremiumSAR,ImageURL
-"CON-BOX-L","Corrugated Shipping Cartons (Large)","Riyadh Packaging Co.",120,30,5,3,14,450,""
-"CON-LBL-TH","Thermal Shipping Labels (Roll of 1000)","Gulf Label Systems",18,5,4,3,38,320,""
-"CON-TAPE-KR","Kraft Packing Tape (48mm)","Riyadh Packaging Co.",45,8,5,3,12,250,""
-"CON-WRAP-ST","Stretch Pallet Wrap (Heavy Duty)","Al-Jazira Plastics",60,4,6,3,55,400,""
-"CON-VOID-PK","Kraft Void Fill Paper Rolls","Saudi EcoSupply",22,6,7,3,42,500,""
+"CON-BOX-L","Corrugated Shipping Cartons (Large)","Riyadh Packaging Co.",120,30,5,3,14,450,"/sample-skus/con-box-l.svg"
+"CON-LBL-TH","Thermal Shipping Labels (Roll of 1000)","Gulf Label Systems",18,5,4,3,38,320,"/sample-skus/con-lbl-th.svg"
+"CON-TAPE-KR","Kraft Packing Tape (48mm)","Riyadh Packaging Co.",45,8,5,3,12,250,"/sample-skus/con-tape-kr.svg"
+"CON-WRAP-ST","Stretch Pallet Wrap (Heavy Duty)","Al-Jazira Plastics",60,4,6,3,55,400,"/sample-skus/con-wrap-st.svg"
+"CON-VOID-PK","Kraft Void Fill Paper Rolls","Saudi EcoSupply",22,6,7,3,42,500,"/sample-skus/con-void-pk.svg"

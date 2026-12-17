@@ -1,0 +1,67 @@
+[
+  {
+    "id": "con-sample-1",
+    "sku": "CON-BOX-L",
+    "name": "Corrugated Shipping Cartons (Large)",
+    "supplier": "Riyadh Packaging Co.",
+    "imageUrl": "/sample-skus/con-box-l.svg",
+    "currentStock": 120,
+    "dailyBurnRate": 30,
+    "leadTimeDays": 5,
+    "safetyBufferDays": 3,
+    "unitCostSar": 14,
+    "urgentFreightPremiumSar": 450
+  },
+  {
+    "id": "con-sample-2",
+    "sku": "CON-LBL-TH",
+    "name": "Thermal Shipping Labels (Roll of 1000)",
+    "supplier": "Gulf Label Systems",
+    "imageUrl": "/sample-skus/con-lbl-th.svg",
+    "currentStock": 18,
+    "dailyBurnRate": 5,
+    "leadTimeDays": 4,
+    "safetyBufferDays": 3,
+    "unitCostSar": 38,
+    "urgentFreightPremiumSar": 320
+  },
+  {
+    "id": "con-sample-3",
+    "sku": "CON-TAPE-KR",
+    "name": "Kraft Packing Tape (48mm)",
+    "supplier": "Riyadh Packaging Co.",
+    "imageUrl": "/sample-skus/con-tape-kr.svg",
+    "currentStock": 45,
+    "dailyBurnRate": 8,
+    "leadTimeDays": 5,
+    "safetyBufferDays": 3,
+    "unitCostSar": 12,
+    "urgentFreightPremiumSar": 250
+  },
+  {
+    "id": "con-sample-4",
+    "sku": "CON-WRAP-ST",
+    "name": "Stretch Pallet Wrap (Heavy Duty)",
+    "supplier": "Al-Jazira Plastics",
+    "imageUrl": "/sample-skus/con-wrap-st.svg",
+    "currentStock": 60,
+    "dailyBurnRate": 4,
+    "leadTimeDays": 6,
+    "safetyBufferDays": 3,
+    "unitCostSar": 55,
+    "urgentFreightPremiumSar": 400
+  },
+  {
+    "id": "con-sample-5",
+    "sku": "CON-VOID-PK",
+    "name": "Kraft Void Fill Paper Rolls",
+    "supplier": "Saudi EcoSupply",
+    "imageUrl": "/sample-skus/con-void-pk.svg",
+    "currentStock": 22,
+    "dailyBurnRate": 6,
+    "leadTimeDays": 7,
+    "safetyBufferDays": 3,
+    "unitCostSar": 42,
+    "urgentFreightPremiumSar": 500
+  }
+]
