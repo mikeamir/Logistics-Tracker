@@ -90,7 +90,9 @@ export function Navbar() {
           <div className="flex items-center gap-1">
             {NAV_LINKS.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.href;
+              const normalizedPath =
+                pathname !== "/" ? pathname.replace(/\/+$/, "") : "/";
+              const isActive = normalizedPath === item.href;
               return (
                 <Link
                   key={item.href}
