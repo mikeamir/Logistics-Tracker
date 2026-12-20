@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Download,
   FileDown,
+  Loader2,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -21,6 +23,15 @@ import {
   isDisplayAtRisk,
 } from "@/lib/shipmentMetrics";
 import {
+  clearAllShipments,
+  createShipment,
+  deleteShipment,
+  fetchShipments,
+  replaceAllShipments,
+  updateShipment,
+} from "@/lib/shipmentsApi";
+import { getSupabaseClient } from "@/lib/supabase";
+import {
   Shipment,
   ShipmentDirection,
   ShipmentStatus,
@@ -29,58 +40,6 @@ import { AddShipmentModal } from "./AddShipmentModal";
 import { AutomationAlertsPanel } from "./AutomationAlertsPanel";
 import { KpiCards } from "./KpiCards";
 import { ShipmentDetailDrawer } from "./ShipmentDetailDrawer";
-
-const STORAGE_KEY = "logistics_tracker_shipments_v1";
-const STORE_EVENT = "logistics-tracker-store-change";
-const EMPTY_SHIPMENTS: Shipment[] = [];
-
-let cachedRaw: string | null = null;
-let cachedParsed: Shipment[] = EMPTY_SHIPMENTS;
-
-function subscribeShipments(callback: () => void) {
-  const handler = () => callback();
-  window.addEventListener("storage", handler);
-  window.addEventListener(STORE_EVENT, handler);
-  return () => {
-    window.removeEventListener("storage", handler);
-    window.removeEventListener(STORE_EVENT, handler);
-  };
-}
-
-function getShipmentsSnapshot(): Shipment[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_SHIPMENTS;
-    if (raw !== cachedRaw) {
-      const parsed = JSON.parse(raw) as Shipment[];
-      if (Array.isArray(parsed)) {
-        cachedRaw = raw;
-        cachedParsed = parsed;
-      } else {
-        return EMPTY_SHIPMENTS;
-      }
-    }
-    return cachedParsed;
-  } catch {
-    return EMPTY_SHIPMENTS;
-  }
-}
-
-function getServerShipmentsSnapshot(): Shipment[] {
-  return EMPTY_SHIPMENTS;
-}
-
-function persistShipments(next: Shipment[]) {
-  try {
-    const raw = JSON.stringify(next);
-    cachedRaw = raw;
-    cachedParsed = next;
-    localStorage.setItem(STORAGE_KEY, raw);
-    window.dispatchEvent(new Event(STORE_EVENT));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
 
 const STATUS_BADGE: Record<ShipmentStatus, string> = {
   Delivered:
@@ -96,19 +55,10 @@ const STATUS_BADGE: Record<ShipmentStatus, string> = {
 };
 
 export function LogisticsDashboard() {
-  const shipments = useSyncExternalStore(
-    subscribeShipments,
-    getShipmentsSnapshot,
-    getServerShipmentsSnapshot
-  );
-
-  const setShipments = (
-    updater: Shipment[] | ((prev: Shipment[]) => Shipment[])
-  ) => {
-    const current = getShipmentsSnapshot();
-    const next = typeof updater === "function" ? updater(current) : updater;
-    persistShipments(next);
-  };
+  const [shipments, setShipments] = useState<Shipment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [directionFilter, setDirectionFilter] = useState<
@@ -124,12 +74,89 @@ export function LogisticsDashboard() {
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(
     null
   );
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: "info" | "error";
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const showToast = useCallback(
+    (message: string, tone: "info" | "error" = "info") => {
+      setToast({ message, tone });
+    },
+    []
+  );
+
+  const loadShipments = useCallback(async () => {
+    try {
+      const data = await fetchShipments();
+      setShipments(data);
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load shipments from Supabase."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleRetry = useCallback(() => {
+    setLoading(true);
+    void loadShipments();
+  }, [loadShipments]);
+
+  useEffect(() => {
+    let active = true;
+    fetchShipments()
+      .then((data) => {
+        if (!active) return;
+        setShipments(data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load shipments from Supabase."
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    let supabase;
+    try {
+      supabase = getSupabaseClient();
+    } catch {
+      return () => {
+        active = false;
+      };
+    }
+
+    const channel = supabase
+      .channel("shipments-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "shipments" },
+        () => {
+          void loadShipments();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [loadShipments]);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3500);
+    const timer = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -228,21 +255,21 @@ export function LogisticsDashboard() {
     a.download = "shipments-export.csv";
     a.click();
     URL.revokeObjectURL(url);
-    setToast("Exported shipments to CSV.");
+    showToast("Exported shipments to CSV.");
   };
 
   const handleImportCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const text = String(reader.result ?? "");
       const lines = text
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean);
       if (lines.length < 2) {
-        setToast("CSV file is empty or missing rows.");
+        showToast("CSV file is empty or missing rows.", "error");
         return;
       }
       const imported: Shipment[] = [];
@@ -281,14 +308,45 @@ export function LogisticsDashboard() {
         });
       }
       if (imported.length > 0) {
-        setShipments(imported);
-        setToast(`Imported ${imported.length} shipments from CSV.`);
+        try {
+          setSyncing(true);
+          const next = await replaceAllShipments(imported);
+          setShipments(next);
+          setLoadError(null);
+          showToast(`Imported ${imported.length} shipments to Supabase.`);
+        } catch (err) {
+          showToast(
+            err instanceof Error
+              ? `Import failed: ${err.message}`
+              : "Failed to import shipments to Supabase.",
+            "error"
+          );
+        } finally {
+          setSyncing(false);
+        }
       } else {
-        setToast("No valid shipment rows found in CSV.");
+        showToast("No valid shipment rows found in CSV.", "error");
       }
     };
     reader.readAsText(file);
     e.target.value = "";
+  };
+
+  const handleClearAll = async () => {
+    try {
+      setSyncing(true);
+      await clearAllShipments();
+      setShipments([]);
+      setSelectedShipmentId(null);
+      showToast("Cleared all shipments from Supabase.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to clear shipments.",
+        "error"
+      );
+    } finally {
+      setSyncing(false);
+    }
   };
 
   return (
@@ -315,8 +373,9 @@ export function LogisticsDashboard() {
             />
             <button
               type="button"
+              disabled={syncing || loading}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Upload className="h-3.5 w-3.5" />
               Import CSV
@@ -334,7 +393,7 @@ export function LogisticsDashboard() {
               disabled={shipments.length === 0}
               onClick={() => {
                 exportShipmentsPdf(shipments);
-                setToast("Exported shipments to PDF.");
+                showToast("Exported shipments to PDF.");
               }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
@@ -343,11 +402,8 @@ export function LogisticsDashboard() {
             </button>
             <button
               type="button"
-              disabled={shipments.length === 0}
-              onClick={() => {
-                setShipments(EMPTY_SHIPMENTS);
-                setToast("Cleared all shipments.");
-              }}
+              disabled={shipments.length === 0 || syncing}
+              onClick={() => void handleClearAll()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -355,17 +411,37 @@ export function LogisticsDashboard() {
             </button>
             <button
               type="button"
+              disabled={loading}
               onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Add Shipment
             </button>
           </div>
         </div>
+        {loadError && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+            <span>Database error: {loadError}</span>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-white px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Retry
+            </button>
+          </div>
+        )}
         {toast && (
-          <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
-            {toast}
+          <div
+            className={`rounded-lg border px-4 py-2.5 text-xs font-medium ${
+              toast.tone === "error"
+                ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+                : "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200"
+            }`}
+          >
+            {toast.message}
           </div>
         )}
 
@@ -460,7 +536,19 @@ export function LogisticsDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredShipments.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Loading shared shipments from Supabase...
+                      </span>
+                    </td>
+                  </tr>
+                ) : filteredShipments.length === 0 ? (
                   <tr>
                     <td
                       colSpan={7}
@@ -610,9 +698,13 @@ export function LogisticsDashboard() {
       {showAddModal && (
         <AddShipmentModal
           onClose={() => setShowAddModal(false)}
-          onAdd={(newShipment) => {
-            setShipments((prev) => [newShipment, ...prev]);
-            setToast(`Added shipment ${newShipment.id}.`);
+          onAdd={async (newShipment) => {
+            const saved = await createShipment(newShipment);
+            setShipments((prev) => [
+              saved,
+              ...prev.filter((item) => item.id !== saved.id),
+            ]);
+            showToast(`Added shipment ${saved.id}.`);
           }}
         />
       )}
@@ -621,15 +713,17 @@ export function LogisticsDashboard() {
         <ShipmentDetailDrawer
           shipment={selectedShipment}
           onClose={() => setSelectedShipmentId(null)}
-          onUpdate={(updated) => {
+          onUpdate={async (updated) => {
+            const saved = await updateShipment(updated);
             setShipments((prev) =>
-              prev.map((item) => (item.id === updated.id ? updated : item))
+              prev.map((item) => (item.id === saved.id ? saved : item))
             );
-            setToast(`Updated ${updated.id}.`);
+            showToast(`Updated ${saved.id}.`);
           }}
-          onDelete={(id) => {
+          onDelete={async (id) => {
+            await deleteShipment(id);
             setShipments((prev) => prev.filter((item) => item.id !== id));
-            setToast(`Removed ${id}.`);
+            showToast(`Removed ${id}.`);
           }}
         />
       )}

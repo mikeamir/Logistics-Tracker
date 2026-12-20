@@ -1,47 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { ImagePlus, Trash2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import {
+  deleteConsumableImageByUrl,
+  uploadConsumableImage,
+} from "@/lib/consumablesApi";
 import { ConsumableItem } from "@/types/consumable";
 
 interface ConsumableModalProps {
   initial?: ConsumableItem | null;
   onClose: () => void;
-  onSave: (item: ConsumableItem) => void;
-  onDelete?: (id: string) => void;
+  onSave: (item: ConsumableItem) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
 }
 
 const INPUT_CLASS =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
-
-async function resizeImageToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 256;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      };
-      img.onerror = () => reject(new Error("Invalid image file"));
-      img.src = String(reader.result);
-    };
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function ConsumableModal({
   initial,
@@ -73,41 +48,104 @@ export function ConsumableModal({
     String(initial?.urgentFreightPremiumSar ?? 350)
   );
   const [imageError, setImageError] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const tempUploadedUrlsRef = useRef<string[]>([]);
+
+  const cleanupTempUploads = (keepUrl?: string) => {
+    const toDelete = tempUploadedUrlsRef.current.filter(
+      (url) => url !== keepUrl
+    );
+    tempUploadedUrlsRef.current = keepUrl ? [keepUrl] : [];
+    for (const url of toDelete) {
+      void deleteConsumableImageByUrl(url);
+    }
+  };
+
+  const handleClose = () => {
+    cleanupTempUploads();
+    onClose();
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setImageError(null);
+    setUploadingImage(true);
     try {
-      const dataUrl = await resizeImageToDataUrl(file);
-      setImageUrl(dataUrl);
-    } catch {
-      setImageError("Could not load that image file.");
+      const publicUrl = await uploadConsumableImage(file, sku || name || "sku");
+      // Replace any previous unsaved temp upload in this modal session
+      cleanupTempUploads(publicUrl);
+      tempUploadedUrlsRef.current.push(publicUrl);
+      setImageUrl(publicUrl);
+    } catch (err) {
+      setImageError(
+        err instanceof Error
+          ? err.message
+          : "Could not upload that image to Supabase Storage."
+      );
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
     }
-    e.target.value = "";
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sku.trim() || !name.trim() || !supplier.trim()) return;
+    if (!sku.trim() || !name.trim() || !supplier.trim() || uploadingImage) {
+      return;
+    }
 
-    onSave({
-      id: initial?.id ?? `con-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      sku: sku.trim(),
-      name: name.trim(),
-      supplier: supplier.trim(),
-      imageUrl: imageUrl.trim() || undefined,
-      currentStock: Math.max(0, Number(currentStock) || 0),
-      dailyBurnRate: Math.max(0, Number(dailyBurnRate) || 0),
-      leadTimeDays: Math.max(0, Number(leadTimeDays) || 0),
-      safetyBufferDays: Math.max(0, Number(safetyBufferDays) || 0),
-      unitCostSar: Math.max(0, Number(unitCostSar) || 0),
-      urgentFreightPremiumSar: Math.max(
-        0,
-        Number(urgentFreightPremiumSar) || 0
-      ),
-    });
-    onClose();
+    const nextImageUrl = imageUrl.trim() || undefined;
+    try {
+      setSaving(true);
+      setSubmitError(null);
+      await onSave({
+        id:
+          initial?.id ??
+          `con-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        sku: sku.trim(),
+        name: name.trim(),
+        supplier: supplier.trim(),
+        imageUrl: nextImageUrl,
+        currentStock: Math.max(0, Number(currentStock) || 0),
+        dailyBurnRate: Math.max(0, Number(dailyBurnRate) || 0),
+        leadTimeDays: Math.max(0, Number(leadTimeDays) || 0),
+        safetyBufferDays: Math.max(0, Number(safetyBufferDays) || 0),
+        unitCostSar: Math.max(0, Number(unitCostSar) || 0),
+        urgentFreightPremiumSar: Math.max(
+          0,
+          Number(urgentFreightPremiumSar) || 0
+        ),
+      });
+      // Saved successfully: clean up any unused temp uploads from this modal session
+      cleanupTempUploads(nextImageUrl);
+      onClose();
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to save consumable."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!initial || !onDelete) return;
+    try {
+      setSaving(true);
+      setSubmitError(null);
+      await onDelete(initial.id);
+      cleanupTempUploads();
+      onClose();
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to remove consumable SKU."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -125,8 +163,9 @@ export function ConsumableModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            onClick={handleClose}
+            disabled={saving}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
           </button>
@@ -149,12 +188,21 @@ export function ConsumableModal({
 
             <div className="flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                  <ImagePlus className="h-3.5 w-3.5" />
-                  Upload SKU Image
+                <label
+                  className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 ${
+                    uploadingImage ? "cursor-wait opacity-60" : "cursor-pointer"
+                  }`}
+                >
+                  {uploadingImage ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ImagePlus className="h-3.5 w-3.5" />
+                  )}
+                  {uploadingImage ? "Uploading..." : "Upload SKU Image"}
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={uploadingImage || saving}
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -162,8 +210,12 @@ export function ConsumableModal({
                 {imageUrl && (
                   <button
                     type="button"
-                    onClick={() => setImageUrl("")}
-                    className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                    disabled={uploadingImage || saving}
+                    onClick={() => {
+                      cleanupTempUploads();
+                      setImageUrl("");
+                    }}
+                    className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                   >
                     Remove Image
                   </button>
@@ -172,11 +224,15 @@ export function ConsumableModal({
 
               <input
                 type="url"
-                value={imageUrl.startsWith("data:") ? "" : imageUrl}
+                value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
                 placeholder="Or paste an image URL (https://...)"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Uploaded images are stored in Supabase Storage and shared with
+                your team.
+              </p>
               {imageError && (
                 <p className="text-xs text-rose-600 dark:text-rose-400">
                   {imageError}
@@ -315,15 +371,19 @@ export function ConsumableModal({
             </div>
           </div>
 
+          {submitError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300">
+              {submitError}
+            </div>
+          )}
+
           <div className="flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800">
             {isEdit && onDelete && initial ? (
               <button
                 type="button"
-                onClick={() => {
-                  onDelete(initial.id);
-                  onClose();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                disabled={saving || uploadingImage}
+                onClick={handleDelete}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Remove SKU
@@ -335,16 +395,22 @@ export function ConsumableModal({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={onClose}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                disabled={saving}
+                onClick={handleClose}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                disabled={saving || uploadingImage}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                {isEdit ? "Save Changes" : "Add Consumable"}
+                {saving
+                  ? "Saving..."
+                  : isEdit
+                    ? "Save Changes"
+                    : "Add Consumable"}
               </button>
             </div>
           </div>

@@ -12,8 +12,8 @@ import { Shipment, ShipmentStatus } from "@/types/shipment";
 interface ShipmentDetailDrawerProps {
   shipment: Shipment;
   onClose: () => void;
-  onUpdate: (updated: Shipment) => void;
-  onDelete: (id: string) => void;
+  onUpdate: (updated: Shipment) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
 }
 
 export function ShipmentDetailDrawer({
@@ -26,6 +26,8 @@ export function ShipmentDetailDrawer({
   const [actualOrEta, setActualOrEta] = useState(shipment.actualOrEta);
   const [actualCost, setActualCost] = useState(String(shipment.actualCost));
   const [delayReason, setDelayReason] = useState(shipment.delayReason ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const preview: Shipment = {
     ...shipment,
@@ -39,10 +41,35 @@ export function ShipmentDetailDrawer({
   const displayRisk = isDisplayAtRisk(preview);
   const costVar = getCostVariance(preview);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdate(preview);
-    onClose();
+    try {
+      setSaving(true);
+      setError(null);
+      await onUpdate(preview);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to update shipment."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      setSaving(true);
+      setError(null);
+      await onDelete(shipment.id);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to remove shipment."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -219,14 +246,18 @@ export function ShipmentDetailDrawer({
             </div>
           </div>
 
+          {error && (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300">
+              {error}
+            </div>
+          )}
+
           <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
             <button
               type="button"
-              onClick={() => {
-                onDelete(shipment.id);
-                onClose();
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+              disabled={saving}
+              onClick={handleDelete}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Remove
@@ -235,16 +266,18 @@ export function ShipmentDetailDrawer({
             <div className="flex gap-2">
               <button
                 type="button"
+                disabled={saving}
                 onClick={onClose}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                disabled={saving}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                Update Shipment
+                {saving ? "Saving..." : "Update Shipment"}
               </button>
             </div>
           </div>

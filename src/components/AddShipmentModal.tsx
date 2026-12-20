@@ -11,7 +11,7 @@ import {
 
 interface AddShipmentModalProps {
   onClose: () => void;
-  onAdd: (shipment: Shipment) => void;
+  onAdd: (shipment: Shipment) => Promise<void>;
 }
 
 const INPUT_CLASS =
@@ -35,13 +35,15 @@ export function AddShipmentModal({ onClose, onAdd }: AddShipmentModalProps) {
   const [actualCost, setActualCost] = useState("500");
   const [delayReason, setDelayReason] = useState("");
   const [isUrgentPurchase, setIsUrgentPurchase] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!partner.trim() || !itemsSummary.trim()) return;
 
     const newShipment: Shipment = {
-      id: `SHP-2026-${Math.floor(110 + Math.random() * 889)}`,
+      id: `SHP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
       reference: reference.trim() || "PO-NEW",
       direction,
       partner: partner.trim(),
@@ -62,8 +64,18 @@ export function AddShipmentModal({ onClose, onAdd }: AddShipmentModalProps) {
       isUrgentPurchase,
     };
 
-    onAdd(newShipment);
-    onClose();
+    try {
+      setSaving(true);
+      setError(null);
+      await onAdd(newShipment);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to save shipment."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -304,19 +316,27 @@ export function AddShipmentModal({ onClose, onAdd }: AddShipmentModalProps) {
             </div>
           </div>
 
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300">
+              {error}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              disabled={saving}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              disabled={saving}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
-              Save Shipment
+              {saving ? "Saving..." : "Save Shipment"}
             </button>
           </div>
         </form>
